@@ -2,6 +2,7 @@ package com.agrocontrol.delahuerta;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -15,7 +16,9 @@ import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ArrayAdapter;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -34,6 +37,7 @@ public class MainActivity extends Activity {
     private static final String PREFERENCES = "agrocontrol";
     private static final String PLOTS_KEY = "plots";
     private static final String TREATMENTS_KEY = "treatments";
+    private static final String PRODUCTS_KEY = "products";
     private static final int GREEN = Color.rgb(46, 99, 60);
     private static final int DARK_GREEN = Color.rgb(34, 73, 47);
     private static final int INK = Color.rgb(38, 58, 45);
@@ -43,6 +47,7 @@ public class MainActivity extends Activity {
 
     private JSONArray plots;
     private JSONArray treatments;
+    private JSONArray products;
     private String screen = "Resumen";
     private LinearLayout content;
 
@@ -56,7 +61,69 @@ public class MainActivity extends Activity {
         );
         plots = readRecords(PLOTS_KEY);
         treatments = readRecords(TREATMENTS_KEY);
+        products = readRecords(PRODUCTS_KEY);
         render();
+    }
+
+    private String[] plotNames() {
+        String[] names = new String[plots.length()];
+        for (int i = 0; i < plots.length(); i++) {
+            JSONObject plot = plots.optJSONObject(i);
+            names[i] = plot == null ? "Parcela" : plot.optString("name", "Parcela");
+        }
+        return names;
+    }
+
+    private int activeTreatments() {
+        int active = 0;
+        for (int i = 0; i < treatments.length(); i++) {
+            JSONObject treatment = treatments.optJSONObject(i);
+            if (treatment == null) continue;
+            String safeDate = safeDate(
+                    treatment.optString("date", ""),
+                    treatment.optInt("interval", 0)
+            );
+            if (daysUntil(safeDate) > 0) active++;
+        }
+        return active;
+    }
+
+    private void showDatePicker(EditText dateField) {
+        Calendar today = Calendar.getInstance();
+        int year = today.get(Calendar.YEAR);
+        int month = today.get(Calendar.MONTH);
+        int day = today.get(Calendar.DAY_OF_MONTH);
+        String selected = dateField.getTag() instanceof String
+                ? (String) dateField.getTag() : todayIso();
+        try {
+            Date parsed = dateFormat("yyyy-MM-dd").parse(selected);
+            if (parsed != null) {
+                Calendar initial = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+                initial.setTime(parsed);
+                year = initial.get(Calendar.YEAR);
+                month = initial.get(Calendar.MONTH);
+                day = initial.get(Calendar.DAY_OF_MONTH);
+            }
+        } catch (ParseException ignored) {
+            dateField.setError("No se pudo leer la fecha seleccionada.");
+            return;
+        }
+        DatePickerDialog picker = new DatePickerDialog(
+                this,
+                (view, chosenYear, chosenMonth, chosenDay) -> {
+                    String isoDate = String.format(
+                            Locale.ROOT, "%04d-%02d-%02d",
+                            chosenYear, chosenMonth + 1, chosenDay
+                    );
+                    dateField.setTag(isoDate);
+                    dateField.setText(formatDate(isoDate));
+                },
+                year,
+                month,
+                day
+        );
+        picker.getDatePicker().setMaxDate(System.currentTimeMillis());
+        picker.show();
     }
 
     private JSONArray readRecords(String key) {
@@ -206,8 +273,8 @@ public class MainActivity extends Activity {
         LinearLayout stats = new LinearLayout(this);
         stats.setOrientation(LinearLayout.HORIZONTAL);
         stats.addView(statCard(String.valueOf(plots.length()), "Parcelas", "🌿"), weightParams());
-        stats.addView(statCard(String.valueOf(treatments.length()), "Tratamientos", "🧪"), weightParams());
-        stats.addView(statCard(String.valueOf(localProducts().length), "Productos", "🧺"), weightParams());
+        stats.addView(statCard(String.valueOf(activeTreatments()), "Plazos activos", "⏳"), weightParams());
+        stats.addView(statCard(String.valueOf(products.length()), "Productos", "🧺"), weightParams());
         LinearLayout.LayoutParams statsParams = params(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         );
@@ -269,8 +336,26 @@ public class MainActivity extends Activity {
     }
 
     private void renderProducts() {
-        addHeading("Cosecha local", "Productos de temporada cultivados cerca de ti.");
-        String[][] products = {
+        addHeading("Productos locales", "Organiza tu cosecha y los productos de tu finca.");
+        addPrimaryButton("+ Añadir producto", this::showProductDialog);
+        if (products.length() > 0) {
+            addSectionTitle("Mi catálogo");
+            for (int i = products.length() - 1; i >= 0; i--) {
+                JSONObject product = products.optJSONObject(i);
+                if (product == null) continue;
+                LinearLayout card = card();
+                addCardTitle(card, "🧺  " + product.optString("name", "Producto"));
+                addCardLine(card, product.optString("category", "Producto local")
+                        + " · " + product.optString("unit", "Unidad"));
+                addCardLine(card, "Productor/a: " + product.optString("producer", "—"));
+                content.addView(card, bottomMargin(10));
+            }
+        } else {
+            addEmptyCard("Tu catálogo está vacío.",
+                    "Añade los productos de tu finca para tenerlos organizados aquí.");
+        }
+        addSectionTitle("Ideas de producto local");
+        String[][] sampleProducts = {
                 {"🍅", "Tomate de huerta", "Finca La Esperanza", "Hortaliza · cosecha de temporada"},
                 {"🥬", "Lechuga fresca", "Huerta Los Olivos", "Hortaliza · recién recolectada"},
                 {"🥕", "Zanahoria", "Finca La Esperanza", "Hortaliza · producción local"},
@@ -278,7 +363,7 @@ public class MainActivity extends Activity {
                 {"🥚", "Huevos de corral", "Granja El Prado", "Producto de granja · producción local"},
                 {"🍯", "Miel artesanal", "Apiario La Colmena", "Producto local · elaboración artesanal"}
         };
-        for (String[] product : products) {
+        for (String[] product : sampleProducts) {
             LinearLayout card = card();
             TextView icon = text(product[0], 30, GREEN, false);
             LinearLayout.LayoutParams iconParams = params(dp(45), dp(44));
@@ -288,8 +373,8 @@ public class MainActivity extends Activity {
             addCardLine(card, product[3]);
             content.addView(card, bottomMargin(10));
         }
-        addEmptyCard("Catálogo de muestra",
-                "Sustituye estos ejemplos por los productos y productores de tu zona.");
+        addEmptyCard("Ejemplos orientativos",
+                "Las fincas y productos de arriba son ejemplos; no representan productores reales.");
     }
 
     private void addTreatmentCard(JSONObject treatment) {
@@ -307,11 +392,21 @@ public class MainActivity extends Activity {
         addCardLine(card, plot + " · aplicación " + formatDate(date));
         if (!dose.isEmpty()) addCardLine(card, "Dosis registrada: " + dose);
         TextView status = text(daysLeft > 0
-                        ? "Plazo de seguridad: faltan " + daysLeft + " días · cosecha desde " + formatDate(safeDate)
-                        : "Plazo de seguridad cumplido según el plazo registrado.",
-                11, daysLeft > 0 ? Color.rgb(151, 92, 24) : GREEN, true);
-        status.setPadding(0, dp(9), 0, 0);
-        card.addView(status);
+                        ? "⏳  Cosecha permitida desde " + formatDate(safeDate)
+                            + " · faltan " + daysLeft + (daysLeft == 1 ? " día" : " días")
+                        : "✓  Plazo registrado cumplido · " + formatDate(safeDate),
+                11, daysLeft > 0 ? Color.rgb(132, 79, 16) : DARK_GREEN, true);
+        status.setPadding(dp(9), dp(9), dp(9), dp(9));
+        status.setBackground(rounded(
+                daysLeft > 0 ? Color.rgb(255, 247, 225) : Color.rgb(236, 245, 229),
+                daysLeft > 0 ? Color.rgb(241, 224, 184) : Color.rgb(215, 232, 204),
+                7
+        ));
+        LinearLayout.LayoutParams statusParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        statusParams.topMargin = dp(10);
+        card.addView(status, statusParams);
         content.addView(card, bottomMargin(10));
     }
 
@@ -359,8 +454,11 @@ public class MainActivity extends Activity {
                     String plotName = name.getText().toString().trim();
                     String cropName = crop.getText().toString().trim();
                     String plotArea = area.getText().toString().trim().replace(',', '.');
-                    if (plotName.isEmpty() || cropName.isEmpty() || !isPositiveNumber(plotArea)) {
-                        Toast.makeText(this, "Completa nombre, cultivo y una superficie válida.",
+                    if (plotName.isEmpty() || cropName.isEmpty() || !isPositiveNumber(plotArea)
+                            || hasPlot(plotName)) {
+                        Toast.makeText(this, hasPlot(plotName)
+                                        ? "Ya existe una parcela con ese nombre."
+                                        : "Completa nombre, cultivo y una superficie válida.",
                                 Toast.LENGTH_LONG).show();
                         return;
                     }
@@ -388,11 +486,35 @@ public class MainActivity extends Activity {
     }
 
     private void showTreatmentDialog() {
+        if (plots.length() == 0) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Añade primero una parcela")
+                    .setMessage("Cada tratamiento debe quedar vinculado a una parcela para que el registro sea útil.")
+                    .setNegativeButton("Ahora no", null)
+                    .setPositiveButton("Crear parcela", (dialog, which) -> {
+                        screen = "Parcelas";
+                        render();
+                        showPlotDialog();
+                    })
+                    .show();
+            return;
+        }
+
         LinearLayout fields = dialogFields();
         EditText product = field("Producto o insecticida aplicado", InputType.TYPE_CLASS_TEXT);
-        EditText plot = field("Parcela", InputType.TYPE_CLASS_TEXT);
-        EditText date = field("Fecha de aplicación (AAAA-MM-DD)", InputType.TYPE_CLASS_DATETIME);
-        date.setText(todayIso());
+        Spinner plot = new Spinner(this);
+        ArrayAdapter<String> plotAdapter = new ArrayAdapter<>(
+                this, android.R.layout.simple_spinner_item, plotNames()
+        );
+        plotAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        plot.setAdapter(plotAdapter);
+        plot.setBackground(rounded(Color.WHITE, LINE, 7));
+        EditText date = field("Selecciona la fecha de aplicación", InputType.TYPE_NULL);
+        date.setText(formatDate(todayIso()));
+        date.setTag(todayIso());
+        date.setFocusable(false);
+        date.setClickable(true);
+        date.setOnClickListener(view -> showDatePicker(date));
         EditText interval = field("Plazo de seguridad en días (según etiqueta)",
                 InputType.TYPE_CLASS_NUMBER);
         EditText dose = field("Dosis anotada (según etiqueta)", InputType.TYPE_CLASS_TEXT);
@@ -415,8 +537,9 @@ public class MainActivity extends Activity {
         dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 .setOnClickListener(view -> {
                     String productName = product.getText().toString().trim();
-                    String plotName = plot.getText().toString().trim();
-                    String applied = date.getText().toString().trim();
+                    String plotName = String.valueOf(plot.getSelectedItem());
+                    String applied = date.getTag() instanceof String
+                            ? (String) date.getTag() : todayIso();
                     String intervalText = interval.getText().toString().trim();
                     String doseText = dose.getText().toString().trim();
                     int days;
@@ -454,6 +577,70 @@ public class MainActivity extends Activity {
                     render();
                 }));
         dialog.show();
+    }
+
+    private void showProductDialog() {
+        LinearLayout fields = dialogFields();
+        EditText name = field("Nombre del producto", InputType.TYPE_CLASS_TEXT);
+        EditText producer = field("Productor/a o finca", InputType.TYPE_CLASS_TEXT);
+        EditText category = field("Categoría (fruta, hortaliza…)", InputType.TYPE_CLASS_TEXT);
+        EditText unit = field("Presentación o unidad (kg, manojo…)", InputType.TYPE_CLASS_TEXT);
+        fields.addView(name);
+        fields.addView(producer, fieldMargin());
+        fields.addView(category, fieldMargin());
+        fields.addView(unit, fieldMargin());
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Añadir producto local")
+                .setView(fields)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
+                    String productName = name.getText().toString().trim();
+                    String producerName = producer.getText().toString().trim();
+                    String productCategory = category.getText().toString().trim();
+                    String productUnit = unit.getText().toString().trim();
+                    if (productName.isEmpty() || producerName.isEmpty()
+                            || productCategory.isEmpty() || productUnit.isEmpty()) {
+                        Toast.makeText(this,
+                                "Completa el producto, productor, categoría y presentación.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    JSONObject entry = new JSONObject();
+                    try {
+                        entry.put("name", productName);
+                        entry.put("producer", producerName);
+                        entry.put("category", productCategory);
+                        entry.put("unit", productUnit);
+                        products.put(entry);
+                    } catch (JSONException exception) {
+                        Toast.makeText(this, "No se pudo preparar el registro del producto.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (!saveRecords(PRODUCTS_KEY, products)) {
+                        products.remove(products.length() - 1);
+                        return;
+                    }
+                    screen = "Productos";
+                    dialog.dismiss();
+                    render();
+                }));
+        dialog.show();
+    }
+
+    private boolean hasPlot(String name) {
+        if (name.isEmpty()) return false;
+        for (int i = 0; i < plots.length(); i++) {
+            JSONObject plot = plots.optJSONObject(i);
+            if (plot != null && name.equalsIgnoreCase(plot.optString("name", "").trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isPositiveNumber(String value) {
@@ -524,17 +711,6 @@ public class MainActivity extends Activity {
         format.setLenient(false);
         format.setTimeZone(TimeZone.getTimeZone("UTC"));
         return format;
-    }
-
-    private String[][] localProducts() {
-        return new String[][]{
-                {"🍅", "Tomate de huerta", "Finca La Esperanza"},
-                {"🥬", "Lechuga fresca", "Huerta Los Olivos"},
-                {"🥕", "Zanahoria", "Finca La Esperanza"},
-                {"🍎", "Manzana de campo", "Frutales del Valle"},
-                {"🥚", "Huevos de corral", "Granja El Prado"},
-                {"🍯", "Miel artesanal", "Apiario La Colmena"}
-        };
     }
 
     private void addHeading(String title, String detail) {
