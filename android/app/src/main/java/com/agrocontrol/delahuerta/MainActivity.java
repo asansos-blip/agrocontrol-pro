@@ -13,7 +13,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ArrayAdapter;
@@ -40,10 +39,13 @@ public class MainActivity extends Activity {
     private static final String PRODUCTS_KEY = "products";
     private static final int GREEN = Color.rgb(46, 99, 60);
     private static final int DARK_GREEN = Color.rgb(34, 73, 47);
+    private static final int DEEP_GREEN = Color.rgb(24, 55, 37);
+    private static final int LEAF = Color.rgb(180, 214, 111);
     private static final int INK = Color.rgb(38, 58, 45);
     private static final int MUTED = Color.rgb(112, 122, 112);
     private static final int CREAM = Color.rgb(246, 247, 238);
     private static final int LINE = Color.rgb(232, 235, 225);
+    private static final int PALE_GREEN = Color.rgb(234, 241, 222);
 
     private JSONArray plots;
     private JSONArray treatments;
@@ -54,10 +56,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(CREAM);
-        getWindow().setNavigationBarColor(Color.WHITE);
+        getWindow().setStatusBarColor(DEEP_GREEN);
+        getWindow().setNavigationBarColor(CREAM);
         getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+                View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         );
         plots = readRecords(PLOTS_KEY);
         treatments = readRecords(TREATMENTS_KEY);
@@ -159,31 +161,41 @@ public class MainActivity extends Activity {
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
         toolbar.setPadding(dp(20), 0, dp(20), 0);
-        toolbar.setBackgroundColor(CREAM);
-        TextView mark = text("🌱", 22, GREEN, true);
-        toolbar.addView(mark, params(dp(38), dp(56)));
+        toolbar.setBackgroundColor(Color.WHITE);
+        ImageView mark = new ImageView(this);
+        mark.setImageResource(R.mipmap.ic_launcher);
+        mark.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        mark.setContentDescription("Logo AgroControl");
+        toolbar.addView(mark, params(dp(42), dp(42)));
         LinearLayout brand = new LinearLayout(this);
         brand.setOrientation(LinearLayout.VERTICAL);
-        TextView name = text("AgroControl", 17, INK, true);
-        TextView subtitle = text("GESTIÓN DE FINCA", 9, MUTED, true);
-        subtitle.setLetterSpacing(0.1f);
+        brand.setPadding(dp(11), 0, 0, 0);
+        TextView name = text("AgroControl", 17, DEEP_GREEN, true);
+        TextView subtitle = text("TECNOLOGÍA PARA CULTIVAR", 8, MUTED, true);
+        subtitle.setLetterSpacing(0.12f);
         brand.addView(name);
         brand.addView(subtitle);
-        toolbar.addView(brand, new LinearLayout.LayoutParams(0, dp(56), 1));
-        page.addView(toolbar, params(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
+        toolbar.addView(brand, new LinearLayout.LayoutParams(0, dp(62), 1));
+        TextView date = text(formatHeaderDate(), 10, GREEN, true);
+        date.setGravity(Gravity.CENTER);
+        date.setPadding(dp(10), 0, dp(10), 0);
+        date.setBackground(rounded(PALE_GREEN, PALE_GREEN, 18));
+        toolbar.addView(date, params(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+        page.addView(toolbar, params(ViewGroup.LayoutParams.MATCH_PARENT, dp(68)));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        scroll.setVerticalScrollBarEnabled(false);
         content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(18), dp(8), dp(18), dp(24));
+        content.setPadding(dp(18), dp(16), dp(18), dp(24));
         scroll.addView(content);
         page.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1
         ));
 
-        addHero();
-        addNavigation();
+        if ("Resumen".equals(screen)) addHero();
         switch (screen) {
             case "Parcelas":
                 renderPlots();
@@ -198,77 +210,112 @@ public class MainActivity extends Activity {
                 renderSummary();
                 break;
         }
+        addNavigation(page);
         setContentView(page);
     }
 
     private void addHero() {
         FrameLayout hero = new FrameLayout(this);
-        hero.setBackground(rounded(CREAM, CREAM, 14));
+        hero.setBackground(rounded(DEEP_GREEN, DEEP_GREEN, 22));
         hero.setClipToOutline(true);
         ImageView image = new ImageView(this);
         image.setImageResource(R.drawable.agro_field);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         hero.addView(image, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(168)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(218)
+        ));
+        View shade = new View(this);
+        GradientDrawable overlay = new GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{Color.argb(10, 10, 35, 18), Color.argb(225, 15, 42, 27)}
+        );
+        overlay.setCornerRadius(dp(22));
+        shade.setBackground(overlay);
+        hero.addView(shade, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(218)
         ));
 
         LinearLayout copy = new LinearLayout(this);
         copy.setOrientation(LinearLayout.VERTICAL);
-        copy.setPadding(dp(16), dp(12), dp(16), dp(14));
+        copy.setPadding(dp(19), dp(17), dp(19), dp(18));
         copy.setGravity(Gravity.BOTTOM);
-        TextView eyebrow = text("TU FINCA, BAJO CONTROL", 10, Color.WHITE, true);
-        eyebrow.setLetterSpacing(0.12f);
+        TextView eyebrow = text("AGROCONTROL  /  CUADERNO DE CAMPO", 9, LEAF, true);
+        eyebrow.setLetterSpacing(0.08f);
         copy.addView(eyebrow);
-        TextView title = text("Cultiva con\ninformación.", 25, Color.WHITE, true);
-        title.setShadowLayer(dp(4), 0, dp(1), Color.rgb(25, 45, 28));
+        TextView title = text("Cada decisión\nhace crecer.", 28, Color.WHITE, true);
+        title.setLineSpacing(0, 0.96f);
         copy.addView(title);
+        TextView detail = text("Tu finca, tus datos, tu siguiente paso.", 11,
+                Color.rgb(229, 239, 220), false);
+        detail.setPadding(0, dp(5), 0, 0);
+        copy.addView(detail);
         FrameLayout.LayoutParams copyParams = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
                 Gravity.BOTTOM | Gravity.START
         );
         hero.addView(copy, copyParams);
         LinearLayout.LayoutParams heroParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(168)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(218)
         );
-        heroParams.bottomMargin = dp(15);
+        heroParams.bottomMargin = dp(20);
         content.addView(hero, heroParams);
     }
 
-    private void addNavigation() {
-        HorizontalScrollView tabsScroll = new HorizontalScrollView(this);
-        tabsScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout tabs = new LinearLayout(this);
-        tabs.setOrientation(LinearLayout.HORIZONTAL);
-        String[] items = {"Resumen", "Parcelas", "Tratamientos", "Productos"};
-        for (String item : items) {
-            TextView tab = text(item, 12, item.equals(screen) ? Color.WHITE : GREEN, true);
+    private void addNavigation(LinearLayout page) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(8), dp(7), dp(8), dp(7));
+        bar.setBackgroundColor(Color.WHITE);
+        bar.setElevation(dp(12));
+        String[] labels = {"Resumen", "Parcelas", "Tratamientos", "Productos"};
+        String[] icons = {"⌂", "▦", "◷", "◉"};
+        for (int i = 0; i < labels.length; i++) {
+            String item = labels[i];
+            boolean selected = item.equals(screen);
+            LinearLayout tab = new LinearLayout(this);
+            tab.setOrientation(LinearLayout.VERTICAL);
             tab.setGravity(Gravity.CENTER);
-            tab.setPadding(dp(14), 0, dp(14), 0);
-            tab.setBackground(rounded(
-                    item.equals(screen) ? GREEN : Color.WHITE,
-                    item.equals(screen) ? GREEN : LINE,
-                    22
-            ));
-            LinearLayout.LayoutParams tabParams = params(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
+            tab.setPadding(dp(2), dp(2), dp(2), dp(2));
+
+            TextView icon = text(icons[i], 20, selected ? GREEN : MUTED, true);
+            icon.setGravity(Gravity.CENTER);
+            if (selected) icon.setBackground(rounded(PALE_GREEN, PALE_GREEN, 12));
+            tab.addView(icon, params(dp(38), dp(30)));
+
+            TextView label = text(item, 9, selected ? DEEP_GREEN : MUTED, selected);
+            label.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams labelParams = params(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(18)
             );
-            tabParams.rightMargin = dp(8);
-            tabs.addView(tab, tabParams);
+            labelParams.topMargin = dp(2);
+            tab.addView(label, labelParams);
+
+            LinearLayout.LayoutParams tabParams = new LinearLayout.LayoutParams(
+                    0, dp(54), 1
+            );
+            bar.addView(tab, tabParams);
+            tab.setContentDescription(item);
             tab.setOnClickListener(view -> {
-                screen = item;
-                render();
+                if (!item.equals(screen)) {
+                    screen = item;
+                    render();
+                }
             });
         }
-        tabsScroll.addView(tabs);
-        LinearLayout.LayoutParams tabsParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
-        );
-        tabsParams.bottomMargin = dp(17);
-        content.addView(tabsScroll, tabsParams);
+        page.addView(bar, params(ViewGroup.LayoutParams.MATCH_PARENT, dp(68)));
     }
 
     private void renderSummary() {
-        addHeading("Panel de finca", "Un vistazo a parcelas, tratamientos y cosecha.");
+        TextView greeting = text(greeting() + ",", 13, MUTED, false);
+        content.addView(greeting);
+        TextView title = text("Así va tu finca", 25, DEEP_GREEN, true);
+        LinearLayout.LayoutParams titleParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        titleParams.topMargin = dp(2);
+        titleParams.bottomMargin = dp(15);
+        content.addView(title, titleParams);
 
         LinearLayout stats = new LinearLayout(this);
         stats.setOrientation(LinearLayout.HORIZONTAL);
@@ -278,15 +325,16 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams statsParams = params(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        statsParams.bottomMargin = dp(20);
+        statsParams.bottomMargin = dp(16);
         content.addView(stats, statsParams);
 
-        addSectionTitle("Accesos rápidos");
-        addActionCard("🌱", "Añadir parcela", "Registra cultivo, superficie y ubicación.",
+        addFieldInsight();
+        addSectionTitle("Acciones rápidas");
+        addActionCard("＋", "Nueva parcela", "Añade un cultivo y su superficie.",
                 () -> showPlotDialog());
-        addActionCard("🧪", "Registrar tratamiento", "Guarda la aplicación y su plazo de seguridad.",
+        addActionCard("◷", "Anotar tratamiento", "Controla el plazo antes de cosechar.",
                 () -> showTreatmentDialog());
-        addSectionTitle("Actividad fitosanitaria");
+        addSectionTitle("Actividad reciente");
         if (treatments.length() == 0) {
             addEmptyCard("Todavía no hay tratamientos registrados.",
                     "Añade una aplicación para consultar su plazo de seguridad.");
@@ -297,6 +345,75 @@ public class MainActivity extends Activity {
             }
         }
         addSafetyNote();
+    }
+
+    private void addFieldInsight() {
+        int pendingTreatments = activeTreatments();
+        boolean hasPending = pendingTreatments > 0;
+        LinearLayout insight = new LinearLayout(this);
+        insight.setOrientation(LinearLayout.HORIZONTAL);
+        insight.setGravity(Gravity.CENTER_VERTICAL);
+        insight.setPadding(dp(14), dp(13), dp(14), dp(13));
+        insight.setBackground(rounded(
+                hasPending ? Color.rgb(255, 247, 225) : PALE_GREEN,
+                hasPending ? Color.rgb(241, 224, 184) : PALE_GREEN,
+                16
+        ));
+
+        TextView symbol = text(hasPending ? "!" : "✓", 18,
+                hasPending ? Color.rgb(132, 79, 16) : GREEN, true);
+        symbol.setGravity(Gravity.CENTER);
+        symbol.setBackground(rounded(
+                hasPending ? Color.rgb(255, 235, 186) : Color.WHITE,
+                hasPending ? Color.rgb(255, 235, 186) : Color.WHITE,
+                14
+        ));
+        insight.addView(symbol, params(dp(38), dp(38)));
+
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(11), 0, 0, 0);
+        String insightTitle = hasPending
+                ? "Revisa los plazos activos"
+                : treatments.length() == 0
+                        ? "Empieza tu cuaderno de campo"
+                        : "Sin plazos pendientes anotados";
+        TextView title = text(insightTitle, 12, INK, true);
+        copy.addView(title);
+        TextView detail = text(hasPending
+                        ? pendingTreatments + (pendingTreatments == 1
+                                ? " tratamiento requiere atención antes de cosechar."
+                                : " tratamientos requieren atención antes de cosechar.")
+                        : treatments.length() == 0
+                                ? "Registra parcelas y tratamientos para tener la información a mano."
+                                : "No hay períodos de espera activos en los tratamientos registrados.",
+                10, MUTED, false);
+        detail.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams detailParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        detailParams.topMargin = dp(3);
+        copy.addView(detail, detailParams);
+        insight.addView(copy, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        insight.setOnClickListener(view -> {
+            screen = hasPending || treatments.length() > 0 ? "Tratamientos" : "Parcelas";
+            render();
+        });
+        insight.setFocusable(true);
+        content.addView(insight, bottomMargin(19));
+    }
+
+    private String greeting() {
+        int hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        if (hour < 12) return "Buenos días";
+        if (hour < 19) return "Buenas tardes";
+        return "Buenas noches";
+    }
+
+    private String formatHeaderDate() {
+        SimpleDateFormat format = new SimpleDateFormat("EEE d MMM", new Locale("es", "ES"));
+        return format.format(new Date()).toUpperCase(new Locale("es", "ES"));
     }
 
     private void renderPlots() {
@@ -714,11 +831,15 @@ public class MainActivity extends Activity {
     }
 
     private void addHeading(String title, String detail) {
-        TextView heading = text(title, 23, INK, true);
+        TextView eyebrow = text("ESPACIO DE TRABAJO", 9, GREEN, true);
+        eyebrow.setLetterSpacing(0.12f);
+        content.addView(eyebrow);
+        TextView heading = text(title, 25, DEEP_GREEN, true);
         LinearLayout.LayoutParams headingParams = params(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        headingParams.bottomMargin = dp(4);
+        headingParams.topMargin = dp(3);
+        headingParams.bottomMargin = dp(5);
         content.addView(heading, headingParams);
         TextView description = text(detail, 12, MUTED, false);
         description.setLineSpacing(dp(3), 1f);
@@ -730,27 +851,31 @@ public class MainActivity extends Activity {
     }
 
     private void addSectionTitle(String title) {
-        TextView heading = text(title, 15, INK, true);
+        TextView heading = text(title, 15, DEEP_GREEN, true);
         LinearLayout.LayoutParams headingParams = params(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        headingParams.topMargin = dp(5);
-        headingParams.bottomMargin = dp(9);
+        headingParams.topMargin = dp(3);
+        headingParams.bottomMargin = dp(10);
         content.addView(heading, headingParams);
     }
 
     private View statCard(String count, String label, String icon) {
         LinearLayout card = card();
-        card.setPadding(dp(10), dp(12), dp(8), dp(11));
-        TextView iconView = text(icon, 17, GREEN, false);
-        card.addView(iconView);
-        TextView value = text(count, 20, INK, true);
+        card.setPadding(dp(12), dp(12), dp(9), dp(12));
+        card.setBackground(rounded(Color.WHITE, Color.rgb(237, 239, 230), 16));
+        TextView iconView = text(icon, 16, GREEN, true);
+        iconView.setGravity(Gravity.CENTER);
+        iconView.setBackground(rounded(PALE_GREEN, PALE_GREEN, 11));
+        card.addView(iconView, params(dp(30), dp(30)));
+        TextView value = text(count, 23, DEEP_GREEN, true);
         LinearLayout.LayoutParams valueParams = params(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         );
-        valueParams.topMargin = dp(4);
+        valueParams.topMargin = dp(7);
         card.addView(value, valueParams);
-        TextView caption = text(label, 9, MUTED, false);
+        TextView caption = text(label, 9, MUTED, true);
+        caption.setSingleLine(true);
         card.addView(caption);
         return card;
     }
@@ -759,30 +884,41 @@ public class MainActivity extends Activity {
         LinearLayout card = card();
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        TextView iconView = text(icon, 22, GREEN, false);
-        card.addView(iconView, params(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.setPadding(dp(13), dp(13), dp(12), dp(13));
+        TextView iconView = text(icon, 21, GREEN, true);
+        iconView.setGravity(Gravity.CENTER);
+        iconView.setBackground(rounded(PALE_GREEN, PALE_GREEN, 14));
+        card.addView(iconView, params(dp(42), dp(42)));
         LinearLayout copy = new LinearLayout(this);
         copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(12), 0, dp(4), 0);
         addCardTitle(copy, title);
         addCardLine(copy, detail);
         card.addView(copy, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView arrow = text("›", 25, GREEN, false);
+        TextView arrow = text("›", 23, GREEN, true);
         arrow.setGravity(Gravity.CENTER);
         card.addView(arrow, params(dp(24), dp(32)));
         card.setOnClickListener(view -> action.run());
+        card.setFocusable(true);
         content.addView(card, bottomMargin(9));
     }
 
     private void addPrimaryButton(String label, Runnable action) {
-        TextView button = text(label, 13, Color.WHITE, true);
+        TextView button = text(label, 14, DEEP_GREEN, true);
         button.setGravity(Gravity.CENTER);
-        button.setBackground(rounded(GREEN, GREEN, 8));
+        GradientDrawable gradient = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{LEAF, Color.rgb(207, 229, 154)}
+        );
+        gradient.setCornerRadius(dp(15));
+        button.setBackground(gradient);
+        button.setElevation(dp(2));
         button.setOnClickListener(view -> action.run());
         LinearLayout.LayoutParams buttonParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
         );
-        buttonParams.bottomMargin = dp(15);
+        buttonParams.bottomMargin = dp(17);
         content.addView(button, buttonParams);
     }
 
@@ -842,8 +978,8 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(13), dp(14), dp(13));
-        card.setBackground(rounded(Color.WHITE, LINE, 10));
+        card.setPadding(dp(16), dp(15), dp(16), dp(15));
+        card.setBackground(rounded(Color.WHITE, Color.rgb(237, 239, 230), 16));
         return card;
     }
 
