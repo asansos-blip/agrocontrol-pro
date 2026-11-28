@@ -1,37 +1,50 @@
 package com.agrocontrol.delahuerta;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.net.Uri;
 import android.os.Bundle;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.webkit.WebChromeClient;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
-import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.Locale;
+import java.util.TimeZone;
 
 public class MainActivity extends Activity {
-    private static final String PREFERENCES = "delahuerta";
-    private static final String SERVER_URL_KEY = "server_url";
+    private static final String PREFERENCES = "agrocontrol";
+    private static final String PLOTS_KEY = "plots";
+    private static final String TREATMENTS_KEY = "treatments";
     private static final int GREEN = Color.rgb(46, 99, 60);
+    private static final int DARK_GREEN = Color.rgb(34, 73, 47);
     private static final int INK = Color.rgb(38, 58, 45);
     private static final int MUTED = Color.rgb(112, 122, 112);
     private static final int CREAM = Color.rgb(246, 247, 238);
+    private static final int LINE = Color.rgb(232, 235, 225);
 
-    private String serverUrl;
-    private LinearLayout root;
+    private JSONArray plots;
+    private JSONArray treatments;
+    private String screen = "Resumen";
+    private LinearLayout content;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -41,244 +54,621 @@ public class MainActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(
                 View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
         );
-        applySafeInsets();
+        plots = readRecords(PLOTS_KEY);
+        treatments = readRecords(TREATMENTS_KEY);
+        render();
+    }
 
-        serverUrl = getPreferences(MODE_PRIVATE).getString(SERVER_URL_KEY, "");
-        if (serverUrl.isEmpty()) {
-            showServerSetup("");
-        } else {
-            showMarket();
+    private JSONArray readRecords(String key) {
+        String saved = getSharedPreferences(PREFERENCES, MODE_PRIVATE).getString(key, "[]");
+        try {
+            return new JSONArray(saved);
+        } catch (JSONException exception) {
+            new AlertDialog.Builder(this)
+                    .setTitle("No se pudieron leer tus datos")
+                    .setMessage("Los registros guardados están dañados. No se modificarán para proteger tu información.")
+                    .setPositiveButton("Cerrar app", (dialog, which) -> finish())
+                    .setCancelable(false)
+                    .show();
+            return new JSONArray();
         }
     }
 
-    private void showServerSetup(String previousUrl) {
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(CREAM);
-        root.setPadding(dp(24), dp(30), dp(24), dp(24));
-
-        TextView brand = text("🌱  de la huerta", 20, INK, true);
-        root.addView(brand, params(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        TextView eyebrow = text("TU MERCADO LOCAL", 11, GREEN, true);
-        eyebrow.setLetterSpacing(0.12f);
-        LinearLayout.LayoutParams eyebrowParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        eyebrowParams.topMargin = dp(55);
-        root.addView(eyebrow, eyebrowParams);
-
-        TextView title = text("Fresco del campo,\ndirecto a tu puerta.", 31, INK, true);
-        title.setTypeface(Typeface.create("serif", Typeface.NORMAL));
-        title.setLineSpacing(dp(2), 1f);
-        LinearLayout.LayoutParams titleParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        titleParams.topMargin = dp(10);
-        root.addView(title, titleParams);
-
-        TextView description = text(
-                "Conecta con el mercado de agricultores de tu zona. Introduce la dirección segura de la tienda para empezar.",
-                14, MUTED, false
-        );
-        description.setLineSpacing(dp(4), 1f);
-        LinearLayout.LayoutParams descriptionParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        descriptionParams.topMargin = dp(12);
-        root.addView(description, descriptionParams);
-
-        TextView label = text("DIRECCIÓN DEL SERVIDOR", 11, INK, true);
-        LinearLayout.LayoutParams labelParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        labelParams.topMargin = dp(32);
-        root.addView(label, labelParams);
-
-        EditText urlInput = new EditText(this);
-        urlInput.setSingleLine(true);
-        urlInput.setTextSize(14);
-        urlInput.setTextColor(INK);
-        urlInput.setHintTextColor(MUTED);
-        urlInput.setHint("https://tu-dominio.com");
-        urlInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_URI);
-        urlInput.setText(previousUrl);
-        urlInput.setPadding(dp(14), 0, dp(14), 0);
-        urlInput.setBackground(rounded(Color.WHITE, Color.rgb(224, 229, 217), 8));
-        LinearLayout.LayoutParams inputParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-        );
-        inputParams.topMargin = dp(9);
-        root.addView(urlInput, inputParams);
-
-        TextView note = text(
-                "La dirección debe usar HTTPS. Para probar en tu red local puedes usar una dirección privada, por ejemplo http://192.168.1.20:5000.",
-                11, MUTED, false
-        );
-        note.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams noteParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        noteParams.topMargin = dp(10);
-        root.addView(note, noteParams);
-
-        Button connect = button("Conectar con el mercado");
-        LinearLayout.LayoutParams buttonParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(52)
-        );
-        buttonParams.topMargin = dp(22);
-        root.addView(connect, buttonParams);
-        connect.setOnClickListener(view -> {
-            String value = urlInput.getText().toString().trim().replaceAll("/+$", "");
-            if (!isAllowedServer(value)) {
-                urlInput.setError("Usa una URL HTTPS o una dirección HTTP de red local.");
-                return;
-            }
-            serverUrl = value;
-            getPreferences(MODE_PRIVATE).edit().putString(SERVER_URL_KEY, serverUrl).apply();
-            showMarket();
-        });
-
-        TextView privacy = text(
-                "Tus pedidos se guardan en el servidor que configures. No compartimos tus datos con otros servicios.",
-                11, MUTED, false
-        );
-        privacy.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams privacyParams = params(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-        );
-        privacyParams.topMargin = dp(25);
-        root.addView(privacy, privacyParams);
-
-        setContentView(root);
+    private boolean saveRecords(String key, JSONArray records) {
+        boolean saved = getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit()
+                .putString(key, records.toString())
+                .commit();
+        if (!saved) {
+            Toast.makeText(this, "No se pudieron guardar los cambios.", Toast.LENGTH_LONG).show();
+        }
+        return saved;
     }
 
-    private void showMarket() {
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE);
+    private void render() {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(CREAM);
 
         LinearLayout toolbar = new LinearLayout(this);
         toolbar.setGravity(Gravity.CENTER_VERTICAL);
-        toolbar.setPadding(dp(16), 0, dp(12), 0);
+        toolbar.setPadding(dp(20), 0, dp(20), 0);
         toolbar.setBackgroundColor(CREAM);
-        TextView brand = text("🌱  de la huerta", 17, INK, true);
+        TextView mark = text("🌱", 22, GREEN, true);
+        toolbar.addView(mark, params(dp(38), dp(56)));
+        LinearLayout brand = new LinearLayout(this);
+        brand.setOrientation(LinearLayout.VERTICAL);
+        TextView name = text("AgroControl", 17, INK, true);
+        TextView subtitle = text("GESTIÓN DE FINCA", 9, MUTED, true);
+        subtitle.setLetterSpacing(0.1f);
+        brand.addView(name);
+        brand.addView(subtitle);
         toolbar.addView(brand, new LinearLayout.LayoutParams(0, dp(56), 1));
-        Button settings = button("Servidor");
-        settings.setTextSize(11);
-        settings.setMinHeight(dp(38));
-        settings.setPadding(dp(13), 0, dp(13), 0);
-        toolbar.addView(settings, params(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
-        settings.setOnClickListener(view -> showServerSetup(serverUrl));
-        root.addView(toolbar, params(ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+        page.addView(toolbar, params(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
 
-        WebView webView = new WebView(this);
-        WebSettings webSettings = webView.getSettings();
-        webSettings.setJavaScriptEnabled(true);
-        webSettings.setDomStorageEnabled(true);
-        webSettings.setAllowFileAccess(false);
-        webSettings.setAllowContentAccess(false);
-        webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
-        webSettings.setSupportMultipleWindows(false);
-        webView.setWebChromeClient(new WebChromeClient());
-        webView.setWebViewClient(new WebViewClient() {
-            @Override
-            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                Uri target = request.getUrl();
-                if (sameOrigin(Uri.parse(serverUrl), target)) {
-                    return false;
-                }
-                Toast.makeText(MainActivity.this, "Enlace externo bloqueado.", Toast.LENGTH_SHORT).show();
-                return true;
-            }
-
-            @Override
-            public void onReceivedError(
-                    WebView view, WebResourceRequest request, android.webkit.WebResourceError error
-            ) {
-                if (request.isForMainFrame()) {
-                    Toast.makeText(
-                            MainActivity.this,
-                            "No se pudo conectar. Comprueba la URL y tu conexión.",
-                            Toast.LENGTH_LONG
-                    ).show();
-                }
-            }
-        });
-        root.addView(webView, new LinearLayout.LayoutParams(
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(8), dp(18), dp(24));
+        scroll.addView(content);
+        page.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1
         ));
-        setContentView(root);
-        webView.loadUrl(serverUrl + "/");
+
+        addHero();
+        addNavigation();
+        switch (screen) {
+            case "Parcelas":
+                renderPlots();
+                break;
+            case "Tratamientos":
+                renderTreatments();
+                break;
+            case "Productos":
+                renderProducts();
+                break;
+            default:
+                renderSummary();
+                break;
+        }
+        setContentView(page);
     }
 
-    private boolean isAllowedServer(String value) {
-        if (value.isEmpty()) {
-            return false;
-        }
-        Uri uri = Uri.parse(value);
-        String scheme = uri.getScheme();
-        String host = uri.getHost();
-        if (scheme == null || host == null || uri.getUserInfo() != null
-                || uri.getQuery() != null || uri.getFragment() != null) {
-            return false;
-        }
-        if ("https".equalsIgnoreCase(scheme)) {
-            return true;
-        }
-        return "http".equalsIgnoreCase(scheme) && isPrivateHost(host.toLowerCase(Locale.ROOT));
+    private void addHero() {
+        FrameLayout hero = new FrameLayout(this);
+        hero.setBackground(rounded(CREAM, CREAM, 14));
+        hero.setClipToOutline(true);
+        ImageView image = new ImageView(this);
+        image.setImageResource(R.drawable.agro_field);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        hero.addView(image, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(168)
+        ));
+
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(16), dp(12), dp(16), dp(14));
+        copy.setGravity(Gravity.BOTTOM);
+        TextView eyebrow = text("TU FINCA, BAJO CONTROL", 10, Color.WHITE, true);
+        eyebrow.setLetterSpacing(0.12f);
+        copy.addView(eyebrow);
+        TextView title = text("Cultiva con\ninformación.", 25, Color.WHITE, true);
+        title.setShadowLayer(dp(4), 0, dp(1), Color.rgb(25, 45, 28));
+        copy.addView(title);
+        FrameLayout.LayoutParams copyParams = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT,
+                Gravity.BOTTOM | Gravity.START
+        );
+        hero.addView(copy, copyParams);
+        LinearLayout.LayoutParams heroParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(168)
+        );
+        heroParams.bottomMargin = dp(15);
+        content.addView(hero, heroParams);
     }
 
-    private void applySafeInsets() {
-        getWindow().getDecorView().setOnApplyWindowInsetsListener((view, insets) -> {
-            view.setPadding(
-                    view.getPaddingLeft(),
-                    insets.getSystemWindowInsetTop(),
-                    view.getPaddingRight(),
-                    insets.getSystemWindowInsetBottom()
+    private void addNavigation() {
+        HorizontalScrollView tabsScroll = new HorizontalScrollView(this);
+        tabsScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout tabs = new LinearLayout(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        String[] items = {"Resumen", "Parcelas", "Tratamientos", "Productos"};
+        for (String item : items) {
+            TextView tab = text(item, 12, item.equals(screen) ? Color.WHITE : GREEN, true);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(dp(14), 0, dp(14), 0);
+            tab.setBackground(rounded(
+                    item.equals(screen) ? GREEN : Color.WHITE,
+                    item.equals(screen) ? GREEN : LINE,
+                    22
+            ));
+            LinearLayout.LayoutParams tabParams = params(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)
             );
-            return insets.consumeSystemWindowInsets();
-        });
+            tabParams.rightMargin = dp(8);
+            tabs.addView(tab, tabParams);
+            tab.setOnClickListener(view -> {
+                screen = item;
+                render();
+            });
+        }
+        tabsScroll.addView(tabs);
+        LinearLayout.LayoutParams tabsParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+        );
+        tabsParams.bottomMargin = dp(17);
+        content.addView(tabsScroll, tabsParams);
     }
 
-    private boolean isPrivateHost(String host) {
-        if (host.equals("localhost") || host.endsWith(".localhost") || host.endsWith(".local")) {
-            return true;
-        }
-        String[] parts = host.split("\\.");
-        if (parts.length != 4) {
-            return false;
-        }
-        int[] octets = new int[4];
-        try {
-            for (int i = 0; i < parts.length; i++) {
-                octets[i] = Integer.parseInt(parts[i]);
-                if (octets[i] < 0 || octets[i] > 255) {
-                    return false;
-                }
+    private void renderSummary() {
+        addHeading("Panel de finca", "Un vistazo a parcelas, tratamientos y cosecha.");
+
+        LinearLayout stats = new LinearLayout(this);
+        stats.setOrientation(LinearLayout.HORIZONTAL);
+        stats.addView(statCard(String.valueOf(plots.length()), "Parcelas", "🌿"), weightParams());
+        stats.addView(statCard(String.valueOf(treatments.length()), "Tratamientos", "🧪"), weightParams());
+        stats.addView(statCard(String.valueOf(localProducts().length), "Productos", "🧺"), weightParams());
+        LinearLayout.LayoutParams statsParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        statsParams.bottomMargin = dp(20);
+        content.addView(stats, statsParams);
+
+        addSectionTitle("Accesos rápidos");
+        addActionCard("🌱", "Añadir parcela", "Registra cultivo, superficie y ubicación.",
+                () -> showPlotDialog());
+        addActionCard("🧪", "Registrar tratamiento", "Guarda la aplicación y su plazo de seguridad.",
+                () -> showTreatmentDialog());
+        addSectionTitle("Actividad fitosanitaria");
+        if (treatments.length == 0) {
+            addEmptyCard("Todavía no hay tratamientos registrados.",
+                    "Añade una aplicación para consultar su plazo de seguridad.");
+        } else {
+            int start = Math.max(0, treatments.length() - 2);
+            for (int i = treatments.length() - 1; i >= start; i--) {
+                addTreatmentCard(treatments.optJSONObject(i));
             }
+        }
+        addSafetyNote();
+    }
+
+    private void renderPlots() {
+        addHeading("Mis parcelas", "Organiza tus cultivos y superficies.");
+        addPrimaryButton("+ Añadir parcela", this::showPlotDialog);
+        if (plots.length() == 0) {
+            addEmptyCard("Aún no has añadido parcelas.",
+                    "Registra tu primera parcela para tener los cultivos de la finca ordenados aquí.");
+            return;
+        }
+        for (int i = plots.length() - 1; i >= 0; i--) {
+            JSONObject plot = plots.optJSONObject(i);
+            if (plot == null) continue;
+            LinearLayout card = card();
+            addCardTitle(card, "🌿  " + plot.optString("name", "Parcela"));
+            addCardLine(card, plot.optString("crop", "Cultivo sin especificar")
+                    + " · " + plot.optString("area", "—") + " ha");
+            String location = plot.optString("location", "");
+            if (!location.isEmpty()) addCardLine(card, "⌖  " + location);
+            content.addView(card, bottomMargin(10));
+        }
+    }
+
+    private void renderTreatments() {
+        addHeading("Control de insecticidas",
+                "Registra aplicaciones y consulta los plazos de seguridad anotados.");
+        addPrimaryButton("+ Registrar tratamiento", this::showTreatmentDialog);
+        addSafetyNote();
+        if (treatments.length() == 0) {
+            addEmptyCard("No hay aplicaciones registradas.",
+                    "Registra el producto aplicado y el plazo indicado en su etiqueta.");
+            return;
+        }
+        for (int i = treatments.length() - 1; i >= 0; i--) {
+            addTreatmentCard(treatments.optJSONObject(i));
+        }
+    }
+
+    private void renderProducts() {
+        addHeading("Cosecha local", "Productos de temporada cultivados cerca de ti.");
+        String[][] products = {
+                {"🍅", "Tomate de huerta", "Finca La Esperanza", "Hortaliza · cosecha de temporada"},
+                {"🥬", "Lechuga fresca", "Huerta Los Olivos", "Hortaliza · recién recolectada"},
+                {"🥕", "Zanahoria", "Finca La Esperanza", "Hortaliza · producción local"},
+                {"🍎", "Manzana de campo", "Frutales del Valle", "Fruta · cosecha local"},
+                {"🥚", "Huevos de corral", "Granja El Prado", "Producto de granja · producción local"},
+                {"🍯", "Miel artesanal", "Apiario La Colmena", "Producto local · elaboración artesanal"}
+        };
+        for (String[] product : products) {
+            LinearLayout card = card();
+            TextView icon = text(product[0], 30, GREEN, false);
+            LinearLayout.LayoutParams iconParams = params(dp(45), dp(44));
+            card.addView(icon, iconParams);
+            addCardTitle(card, product[1]);
+            addCardLine(card, product[2]);
+            addCardLine(card, product[3]);
+            content.addView(card, bottomMargin(10));
+        }
+        addEmptyCard("Catálogo de muestra",
+                "Sustituye estos ejemplos por los productos y productores de tu zona.");
+    }
+
+    private void addTreatmentCard(JSONObject treatment) {
+        if (treatment == null) return;
+        String product = treatment.optString("product", "Tratamiento");
+        String plot = treatment.optString("plot", "Parcela");
+        String date = treatment.optString("date", "");
+        int interval = treatment.optInt("interval", 0);
+        String dose = treatment.optString("dose", "");
+        String safeDate = safeDate(date, interval);
+        long daysLeft = daysUntil(safeDate);
+
+        LinearLayout card = card();
+        addCardTitle(card, "🧪  " + product);
+        addCardLine(card, plot + " · aplicación " + formatDate(date));
+        if (!dose.isEmpty()) addCardLine(card, "Dosis registrada: " + dose);
+        TextView status = text(daysLeft > 0
+                        ? "Plazo de seguridad: faltan " + daysLeft + " días · cosecha desde " + formatDate(safeDate)
+                        : "Plazo de seguridad cumplido según el plazo registrado.",
+                11, daysLeft > 0 ? Color.rgb(151, 92, 24) : GREEN, true);
+        status.setPadding(0, dp(9), 0, 0);
+        card.addView(status);
+        content.addView(card, bottomMargin(10));
+    }
+
+    private void addSafetyNote() {
+        LinearLayout note = new LinearLayout(this);
+        note.setOrientation(LinearLayout.VERTICAL);
+        note.setPadding(dp(14), dp(12), dp(14), dp(12));
+        note.setBackground(rounded(Color.rgb(255, 249, 232), Color.rgb(241, 224, 184), 9));
+        TextView title = text("Registro, no recomendación", 12, INK, true);
+        note.addView(title);
+        TextView body = text(
+                "Introduce siempre el plazo y la dosis tal como aparecen en la etiqueta autorizada del producto. Respeta las instrucciones locales.",
+                11, MUTED, false
+        );
+        body.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams bodyParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        bodyParams.topMargin = dp(4);
+        note.addView(body, bodyParams);
+        LinearLayout.LayoutParams noteParams = bottomMargin(16);
+        content.addView(note, noteParams);
+    }
+
+    private void showPlotDialog() {
+        LinearLayout fields = dialogFields();
+        EditText name = field("Nombre de la parcela", InputType.TYPE_CLASS_TEXT);
+        EditText crop = field("Cultivo (por ejemplo, tomate)", InputType.TYPE_CLASS_TEXT);
+        EditText area = field("Superficie en hectáreas (por ejemplo, 1,5)",
+                InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        EditText location = field("Ubicación o referencia (opcional)", InputType.TYPE_CLASS_TEXT);
+        fields.addView(name);
+        fields.addView(crop, fieldMargin());
+        fields.addView(area, fieldMargin());
+        fields.addView(location, fieldMargin());
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Nueva parcela")
+                .setView(fields)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
+                    String plotName = name.getText().toString().trim();
+                    String cropName = crop.getText().toString().trim();
+                    String plotArea = area.getText().toString().trim().replace(',', '.');
+                    if (plotName.isEmpty() || cropName.isEmpty() || !isPositiveNumber(plotArea)) {
+                        Toast.makeText(this, "Completa nombre, cultivo y una superficie válida.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    JSONObject plot = new JSONObject();
+                    try {
+                        plot.put("name", plotName);
+                        plot.put("crop", cropName);
+                        plot.put("area", plotArea);
+                        plot.put("location", location.getText().toString().trim());
+                        plots.put(plot);
+                    } catch (JSONException exception) {
+                        Toast.makeText(this, "No se pudo preparar el registro de parcela.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (!saveRecords(PLOTS_KEY, plots)) {
+                        plots.remove(plots.length() - 1);
+                        return;
+                    }
+                    screen = "Parcelas";
+                    dialog.dismiss();
+                    render();
+                }));
+        dialog.show();
+    }
+
+    private void showTreatmentDialog() {
+        LinearLayout fields = dialogFields();
+        EditText product = field("Producto o insecticida aplicado", InputType.TYPE_CLASS_TEXT);
+        EditText plot = field("Parcela", InputType.TYPE_CLASS_TEXT);
+        EditText date = field("Fecha de aplicación (AAAA-MM-DD)", InputType.TYPE_CLASS_DATETIME);
+        date.setText(todayIso());
+        EditText interval = field("Plazo de seguridad en días (según etiqueta)",
+                InputType.TYPE_CLASS_NUMBER);
+        EditText dose = field("Dosis anotada (según etiqueta)", InputType.TYPE_CLASS_TEXT);
+        fields.addView(product);
+        fields.addView(plot, fieldMargin());
+        fields.addView(date, fieldMargin());
+        fields.addView(interval, fieldMargin());
+        fields.addView(dose, fieldMargin());
+        TextView note = text("Este registro no indica qué producto usar ni su dosis.",
+                10, MUTED, false);
+        note.setPadding(0, dp(9), 0, 0);
+        fields.addView(note);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Nuevo tratamiento")
+                .setView(fields)
+                .setNegativeButton("Cancelar", null)
+                .setPositiveButton("Guardar", null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(view -> {
+                    String productName = product.getText().toString().trim();
+                    String plotName = plot.getText().toString().trim();
+                    String applied = date.getText().toString().trim();
+                    String intervalText = interval.getText().toString().trim();
+                    String doseText = dose.getText().toString().trim();
+                    int days;
+                    try {
+                        days = Integer.parseInt(intervalText);
+                    } catch (NumberFormatException exception) {
+                        days = -1;
+                    }
+                    if (productName.isEmpty() || plotName.isEmpty() || doseText.isEmpty()
+                            || !isValidDate(applied) || days < 0 || days > 365) {
+                        Toast.makeText(this,
+                                "Revisa producto, parcela, fecha, dosis y plazo de seguridad (0–365 días).",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    JSONObject entry = new JSONObject();
+                    try {
+                        entry.put("product", productName);
+                        entry.put("plot", plotName);
+                        entry.put("date", applied);
+                        entry.put("interval", days);
+                        entry.put("dose", doseText);
+                        treatments.put(entry);
+                    } catch (JSONException exception) {
+                        Toast.makeText(this, "No se pudo preparar el registro del tratamiento.",
+                                Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (!saveRecords(TREATMENTS_KEY, treatments)) {
+                        treatments.remove(treatments.length() - 1);
+                        return;
+                    }
+                    screen = "Tratamientos";
+                    dialog.dismiss();
+                    render();
+                }));
+        dialog.show();
+    }
+
+    private boolean isPositiveNumber(String value) {
+        try {
+            return Double.parseDouble(value) > 0;
         } catch (NumberFormatException exception) {
             return false;
         }
-        return octets[0] == 10
-                || octets[0] == 192 && octets[1] == 168
-                || octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31
-                || octets[0] == 169 && octets[1] == 254
-                || octets[0] == 127;
     }
 
-    private boolean sameOrigin(Uri first, Uri second) {
-        return first.getScheme() != null && first.getScheme().equalsIgnoreCase(second.getScheme())
-                && first.getHost() != null && first.getHost().equalsIgnoreCase(second.getHost())
-                && effectivePort(first) == effectivePort(second);
-    }
-
-    private int effectivePort(Uri uri) {
-        if (uri.getPort() != -1) {
-            return uri.getPort();
+    private boolean isValidDate(String value) {
+        try {
+            Date parsed = dateFormat("yyyy-MM-dd").parse(value);
+            return parsed != null && dateFormat("yyyy-MM-dd").format(parsed).equals(value)
+                    && !parsed.after(utcToday());
+        } catch (ParseException exception) {
+            return false;
         }
-        return "https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80;
+    }
+
+    private String safeDate(String appliedDate, int interval) {
+        try {
+            Date parsed = dateFormat("yyyy-MM-dd").parse(appliedDate);
+            if (parsed == null) return appliedDate;
+            Calendar safe = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+            safe.setTime(parsed);
+            safe.add(Calendar.DAY_OF_MONTH, interval);
+            return dateFormat("yyyy-MM-dd").format(safe.getTime());
+        } catch (ParseException exception) {
+            return appliedDate;
+        }
+    }
+
+    private long daysUntil(String isoDate) {
+        try {
+            Date target = dateFormat("yyyy-MM-dd").parse(isoDate);
+            if (target == null) return 0;
+            return Math.max(0, (target.getTime() - utcToday().getTime()) / 86400000L);
+        } catch (ParseException exception) {
+            return 0;
+        }
+    }
+
+    private Date utcToday() {
+        Calendar calendar = Calendar.getInstance(TimeZone.getTimeZone("UTC"), Locale.ROOT);
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        return calendar.getTime();
+    }
+
+    private String todayIso() {
+        return dateFormat("yyyy-MM-dd").format(utcToday());
+    }
+
+    private String formatDate(String isoDate) {
+        try {
+            Date parsed = dateFormat("yyyy-MM-dd").parse(isoDate);
+            return parsed == null ? isoDate : dateFormat("dd/MM/yyyy").format(parsed);
+        } catch (ParseException exception) {
+            return isoDate;
+        }
+    }
+
+    private SimpleDateFormat dateFormat(String pattern) {
+        SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.ROOT);
+        format.setLenient(false);
+        format.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return format;
+    }
+
+    private String[][] localProducts() {
+        return new String[][]{
+                {"🍅", "Tomate de huerta", "Finca La Esperanza"},
+                {"🥬", "Lechuga fresca", "Huerta Los Olivos"},
+                {"🥕", "Zanahoria", "Finca La Esperanza"},
+                {"🍎", "Manzana de campo", "Frutales del Valle"},
+                {"🥚", "Huevos de corral", "Granja El Prado"},
+                {"🍯", "Miel artesanal", "Apiario La Colmena"}
+        };
+    }
+
+    private void addHeading(String title, String detail) {
+        TextView heading = text(title, 23, INK, true);
+        LinearLayout.LayoutParams headingParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        headingParams.bottomMargin = dp(4);
+        content.addView(heading, headingParams);
+        TextView description = text(detail, 12, MUTED, false);
+        description.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams descriptionParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        descriptionParams.bottomMargin = dp(16);
+        content.addView(description, descriptionParams);
+    }
+
+    private void addSectionTitle(String title) {
+        TextView heading = text(title, 15, INK, true);
+        LinearLayout.LayoutParams headingParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        headingParams.topMargin = dp(5);
+        headingParams.bottomMargin = dp(9);
+        content.addView(heading, headingParams);
+    }
+
+    private View statCard(String count, String label, String icon) {
+        LinearLayout card = card();
+        card.setPadding(dp(10), dp(12), dp(8), dp(11));
+        TextView iconView = text(icon, 17, GREEN, false);
+        card.addView(iconView);
+        TextView value = text(count, 20, INK, true);
+        LinearLayout.LayoutParams valueParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        valueParams.topMargin = dp(4);
+        card.addView(value, valueParams);
+        TextView caption = text(label, 9, MUTED, false);
+        card.addView(caption);
+        return card;
+    }
+
+    private void addActionCard(String icon, String title, String detail, Runnable action) {
+        LinearLayout card = card();
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        TextView iconView = text(icon, 22, GREEN, false);
+        card.addView(iconView, params(dp(40), ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout copy = new LinearLayout(this);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        addCardTitle(copy, title);
+        addCardLine(copy, detail);
+        card.addView(copy, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView arrow = text("›", 25, GREEN, false);
+        arrow.setGravity(Gravity.CENTER);
+        card.addView(arrow, params(dp(24), dp(32)));
+        card.setOnClickListener(view -> action.run());
+        content.addView(card, bottomMargin(9));
+    }
+
+    private void addPrimaryButton(String label, Runnable action) {
+        TextView button = text(label, 13, Color.WHITE, true);
+        button.setGravity(Gravity.CENTER);
+        button.setBackground(rounded(GREEN, GREEN, 8));
+        button.setOnClickListener(view -> action.run());
+        LinearLayout.LayoutParams buttonParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(46)
+        );
+        buttonParams.bottomMargin = dp(15);
+        content.addView(button, buttonParams);
+    }
+
+    private void addEmptyCard(String title, String detail) {
+        LinearLayout empty = card();
+        empty.setGravity(Gravity.CENTER);
+        empty.setOrientation(LinearLayout.VERTICAL);
+        TextView titleView = text(title, 13, INK, true);
+        titleView.setGravity(Gravity.CENTER);
+        empty.addView(titleView);
+        TextView description = text(detail, 11, MUTED, false);
+        description.setGravity(Gravity.CENTER);
+        description.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams descriptionParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        descriptionParams.topMargin = dp(6);
+        empty.addView(description, descriptionParams);
+        content.addView(empty, bottomMargin(12));
+    }
+
+    private LinearLayout dialogFields() {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        fields.setPadding(dp(22), dp(8), dp(22), 0);
+        return fields;
+    }
+
+    private EditText field(String hint, int inputType) {
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setTextSize(13);
+        input.setTextColor(INK);
+        input.setHintTextColor(MUTED);
+        input.setHint(hint);
+        input.setInputType(inputType);
+        input.setPadding(dp(11), 0, dp(11), 0);
+        input.setBackground(rounded(Color.WHITE, LINE, 7));
+        return input;
+    }
+
+    private void addCardTitle(LinearLayout card, String title) {
+        TextView view = text(title, 13, INK, true);
+        card.addView(view);
+    }
+
+    private void addCardLine(LinearLayout card, String detail) {
+        TextView view = text(detail, 11, MUTED, false);
+        view.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams lineParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        lineParams.topMargin = dp(5);
+        card.addView(view, lineParams);
+    }
+
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(13), dp(14), dp(13));
+        card.setBackground(rounded(Color.WHITE, LINE, 10));
+        return card;
     }
 
     private TextView text(String value, int sizeSp, int color, boolean bold) {
@@ -286,21 +676,7 @@ public class MainActivity extends Activity {
         view.setText(value);
         view.setTextSize(sizeSp);
         view.setTextColor(color);
-        if (bold) {
-            view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        }
-        return view;
-    }
-
-    private Button button(String value) {
-        Button view = new Button(this);
-        view.setText(value);
-        view.setTextColor(Color.WHITE);
-        view.setTextSize(14);
-        view.setAllCaps(false);
-        view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        view.setBackground(rounded(GREEN, GREEN, 8));
-        view.setPadding(dp(16), 0, dp(16), 0);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         return view;
     }
 
@@ -314,6 +690,30 @@ public class MainActivity extends Activity {
 
     private LinearLayout.LayoutParams params(int width, int height) {
         return new LinearLayout.LayoutParams(width, height);
+    }
+
+    private LinearLayout.LayoutParams bottomMargin(int marginDp) {
+        LinearLayout.LayoutParams layoutParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        );
+        layoutParams.bottomMargin = dp(marginDp);
+        return layoutParams;
+    }
+
+    private LinearLayout.LayoutParams fieldMargin() {
+        LinearLayout.LayoutParams layoutParams = params(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)
+        );
+        layoutParams.topMargin = dp(9);
+        return layoutParams;
+    }
+
+    private LinearLayout.LayoutParams weightParams() {
+        LinearLayout.LayoutParams layoutParams = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1
+        );
+        layoutParams.rightMargin = dp(7);
+        return layoutParams;
     }
 
     private int dp(int value) {
