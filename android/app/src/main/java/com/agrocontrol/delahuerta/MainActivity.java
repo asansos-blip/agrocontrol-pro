@@ -220,7 +220,7 @@ public class MainActivity extends Activity {
         addActionCard("🧪", "Registrar tratamiento", "Guarda la aplicación y su plazo de seguridad.",
                 () -> showTreatmentDialog());
         addSectionTitle("Actividad fitosanitaria");
-        if (treatments.length == 0) {
+        if (treatments.length() == 0) {
             addEmptyCard("Todavía no hay tratamientos registrados.",
                     "Añade una aplicación para consultar su plazo de seguridad.");
         } else {
